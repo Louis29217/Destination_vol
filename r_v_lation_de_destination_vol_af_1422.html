@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Vol AF 1422 • Révélation de Destination</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Inter & Space Grotesk -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    
+    <!-- D3.js & TopoJSON via jsDelivr -->
+    <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
+
+    <style>
+        :root {
+            --af-navy: #051039;
+            --af-navy-light: #0d1f5c;
+            --af-red: #E30613;
+            --af-white: #FFFFFF;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #020617;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            color: var(--af-white);
+            user-select: none;
+            touch-action: none;
+        }
+
+        .font-mono-tech {
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* Canvas plein écran */
+        #globe-canvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+            z-index: 1;
+            cursor: default;
+        }
+
+        #globe-canvas.interactive {
+            cursor: grab;
+        }
+
+        #globe-canvas.interactive:active {
+            cursor: grabbing;
+        }
+
+        /* Effet verre dépoli Air France */
+        .glass-navy {
+            background: rgba(5, 16, 57, 0.82);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+        }
+
+        .glass-card {
+            background: rgba(255, 255, 255, 0.96);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            color: var(--af-navy);
+        }
+
+        /* Trait rouge iconique Air France */
+        .af-accent-slash {
+            display: inline-block;
+            width: 24px;
+            height: 6px;
+            background-color: var(--af-red);
+            transform: skewX(-28deg);
+            border-radius: 1px;
+        }
+
+        /* Animations fluides */
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(227, 6, 19, 0.55); }
+            50% { box-shadow: 0 0 0 14px rgba(227, 6, 19, 0); }
+        }
+
+        .btn-takeoff {
+            background: linear-gradient(135deg, #E30613 0%, #b8000b 100%);
+            animation: pulseGlow 2.2s infinite;
+            transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.2s ease;
+        }
+
+        .btn-takeoff:hover {
+            transform: translateY(-2px) scale(1.02);
+            filter: brightness(1.08);
+        }
+
+        .btn-takeoff:active {
+            transform: translateY(1px) scale(0.98);
+        }
+
+        .fade-out {
+            opacity: 0;
+            pointer-events: none;
+            transform: scale(0.96);
+            transition: opacity 0.6s ease, transform 0.6s ease;
+        }
+
+        .slide-down-in {
+            animation: slideDownIn 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        @keyframes slideDownIn {
+            from { opacity: 0; transform: translate(-50%, -24px); }
+            to { opacity: 1; transform: translate(-50%, 0); }
+        }
+
+        .slide-up-in {
+            animation: slideUpIn 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        @keyframes slideUpIn {
+            from { opacity: 0; transform: translate(-50%, 40px) scale(0.96); }
+            to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+        }
+
+        /* Ligne pointillée de billet d'avion */
+        .ticket-divider {
+            background-image: linear-gradient(to right, rgba(5, 16, 57, 0.2) 50%, transparent 50%);
+            background-size: 10px 2px;
+            background-repeat: repeat-x;
+            height: 2px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Canvas principal (Globe 3D + Avion + Traînée + Confettis) -->
+    <canvas id="globe-canvas"></canvas>
+
+    <!-- =========================================================
+         ÉCRAN 1 : CARTE D'EMBARQUEMENT (DÉPART)
+    ========================================================== -->
+    <div id="start-overlay" class="fixed inset-0 z-30 flex items-center justify-center p-4 sm:p-6 bg-[#020617]/55 backdrop-blur-[4px] transition-all duration-500">
+        <div class="glass-card w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-white/40">
+            
+            <!-- En-tête Air France -->
+            <div class="bg-[#051039] px-6 py-4 flex items-center justify-between text-white">
+                <div class="flex items-center gap-2.5">
+                    <span class="font-extrabold tracking-[0.16em] text-sm sm:text-base">AIR FRANCE</span>
+                    <span class="af-accent-slash"></span>
+                </div>
+                <span class="text-[11px] font-semibold tracking-widest uppercase text-blue-200/90">
+                    Vol AF 1422
+                </span>
+            </div>
+
+            <!-- Corps du billet -->
+            <div class="p-6 sm:p-7">
+                <div class="flex items-center justify-between mb-4">
+                    <span class="text-[11px] font-bold tracking-[0.18em] uppercase text-[#E30613]">
+                        Carte d'embarquement
+                    </span>
+                    <span class="text-xs font-mono-tech font-semibold text-slate-400">
+                        SIÈGE : VIP
+                    </span>
+                </div>
+
+                <!-- Passager -->
+                <div class="mb-5">
+                    <p class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Passager</p>
+                    <h1 class="text-2xl sm:text-3xl font-extrabold text-[#051039] tracking-tight mt-0.5">
+                        Isabelle Le Bot
+                    </h1>
+                </div>
+
+                <!-- Itinéraire NTE -> ??? -->
+                <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200/80 mb-5">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="text-left">
+                            <p class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Départ</p>
+                            <p class="text-2xl font-extrabold text-[#051039] leading-tight">NTE</p>
+                            <p class="text-xs text-slate-600 font-medium">Nantes-Atlantique</p>
+                        </div>
+
+                        <div class="flex-1 flex flex-col items-center px-2">
+                            <div class="w-full flex items-center gap-1.5">
+                                <div class="h-[2px] flex-1 bg-slate-300 rounded-full"></div>
+                                <svg class="w-5 h-5 text-[#E30613] transform rotate-90 shrink-0" fill="currentColor" viewBox="0 0 24 24">
+                                    <path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/>
+                                </svg>
+                                <div class="h-[2px] flex-1 bg-slate-300 rounded-full"></div>
+                            </div>
+                            <span class="text-[10px] font-semibold text-slate-400 mt-1 uppercase tracking-wider">Vol surprise</span>
+                        </div>
+
+                        <div class="text-right">
+                            <p class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Destination</p>
+                            <p class="text-2xl font-extrabold text-[#E30613] leading-tight">???</p>
+                            <p class="text-xs text-slate-600 font-medium">À découvrir</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="ticket-divider my-5"></div>
+
+                <!-- Bouton Décoller -->
+                <button id="btn-start" type="button" class="btn-takeoff w-full py-4 px-6 rounded-2xl text-white font-bold text-lg tracking-wide flex items-center justify-center gap-2.5 shadow-lg cursor-pointer">
+                    <span>Décoller</span>
+                    <span class="text-xl" aria-hidden="true">✈️</span>
+                </button>
+
+                <p class="text-center text-xs text-slate-400 mt-3.5">
+                    Attachez votre ceinture pour découvrir votre destination...
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         ÉCRAN 2 : HUD DE SUIVI DE VOL (PENDANT LE VOL)
+    ========================================================== -->
+    <div id="flight-hud" class="hidden fixed top-3 sm:top-5 left-1/2 -translate-x-1/2 z-20 w-[94%] max-w-lg">
+        <div class="glass-navy rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 shadow-2xl">
+            <!-- Ligne supérieure : Vol + Compteur de tours -->
+            <div class="flex items-center justify-between gap-2 pb-2 border-b border-white/10">
+                <div class="flex items-center gap-2">
+                    <span class="inline-block w-2 h-2 rounded-full bg-[#E30613] animate-ping"></span>
+                    <span class="font-bold text-xs sm:text-sm tracking-wider text-white">VOL AF 1422</span>
+                    <span class="text-white/30">|</span>
+                    <span id="hud-route" class="font-mono-tech text-xs sm:text-sm font-bold text-blue-200">NTE ➔ ???</span>
+                </div>
+                <div id="hud-lap-badge" class="px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] sm:text-xs font-bold text-white whitespace-nowrap">
+                    Décollage
+                </div>
+            </div>
+
+            <!-- Message de suspense dynamique -->
+            <div class="py-2 text-center">
+                <p id="hud-message" class="text-sm sm:text-base font-semibold text-white tracking-tight transition-opacity duration-300">
+                    Décollage de Nantes-Atlantique...
+                </p>
+            </div>
+
+            <!-- Télémétrie (Altitude & Vitesse) -->
+            <div class="flex items-center justify-between text-[11px] font-mono-tech text-blue-200/80 pt-1.5 border-t border-white/10">
+                <div class="flex items-center gap-1.5">
+                    <span class="text-white/50">ALT</span>
+                    <span id="hud-alt" class="font-bold text-white">0 m</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <span class="text-white/50">VIT</span>
+                    <span id="hud-speed" class="font-bold text-white">240 km/h</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <span class="text-white/50">PASSAGER</span>
+                    <span class="font-bold text-white">I. LE BOT</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         ÉCRAN 3 : RÉVÉLATION FINALE (ATHÈNES)
+    ========================================================== -->
+    <div id="reveal-card" class="hidden fixed bottom-4 sm:bottom-7 left-1/2 -translate-x-1/2 z-30 w-[94%] max-w-md">
+        <div class="glass-card rounded-3xl shadow-2xl overflow-hidden border border-white/50">
+            <!-- Bandeau supérieur -->
+            <div class="bg-[#051039] px-5 py-3 flex items-center justify-between text-white">
+                <div class="flex items-center gap-2">
+                    <span class="af-accent-slash !w-4 !h-1.5"></span>
+                    <span class="text-[11px] font-bold tracking-[0.16em] uppercase text-blue-100">
+                        Atterrissage réussi • ATH
+                    </span>
+                </div>
+                <span class="text-base" aria-hidden="true">🇬🇷</span>
+            </div>
+
+            <div class="p-5 sm:p-6 text-center">
+                <p class="text-[11px] font-extrabold tracking-[0.2em] uppercase text-[#E30613] mb-1">
+                    Destination dévoilée
+                </p>
+                <h2 class="text-2xl sm:text-3xl font-extrabold text-[#051039] tracking-tight">
+                    ATHÈNES, GRÈCE ! 🇬🇷
+                </h2>
+                <p class="text-sm sm:text-base font-medium text-slate-600 mt-1.5">
+                    Bon voyage <span class="font-bold text-[#051039]">Isabelle</span> ! Prépare tes valises pour le soleil grec.
+                </p>
+
+                <!-- Boutons d'action -->
+                <div class="mt-5 flex flex-col sm:flex-row items-center justify-center gap-2.5">
+                    <button id="btn-replay" type="button" class="w-full sm:w-auto flex-1 py-3 px-5 rounded-xl bg-[#051039] hover:bg-[#0d1f5c] text-white font-bold text-sm transition-all flex items-center justify-center gap-2 shadow-md cursor-pointer">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                        </svg>
+                        <span>Revoir le vol</span>
+                    </button>
+                </div>
+
+                <p class="text-[11px] text-slate-400 mt-3 flex items-center justify-center gap-1">
+                    <span>👆 Astuce : faites glisser le globe pour l'explorer</span>
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            "use strict";
+
+            // =================================================================
+            // 1. CONSTANTES & COORDONNÉES DU VOL
+            // =================================================================
+            const NANTES = { name: "NANTES (NTE)", lon: -1.5536, lat: 47.2184 };
+            const ATHENS = { name: "ATHÈNES (ATH)", lon: 23.7275, lat: 37.9838 };
+
+            // Durée totale du vol : 18 secondes (rythme dynamique et plein de suspense)
+            const FLIGHT_DURATION_MS = 18000;
+            const LAPS = 3;
+            // Distance totale en longitude : 3 tours complets (1080°) + écart Nantes -> Athènes
+            const TOTAL_LON_DELTA = (LAPS * 360) + (ATHENS.lon - NANTES.lon);
+
+            // =================================================================
+            // 2. ÉTAT DE L'APPLICATION
+            // =================================================================
+            const state = {
+                phase: "idle", // "idle" | "flying" | "landed"
+                startTime: 0,
+                width: window.innerWidth,
+                height: window.innerHeight,
+                dpr: Math.min(window.devicePixelRatio || 1, 2),
+                baseScale: 240,
+                currentScale: 240,
+                rotation: [-NANTES.lon, -NANTES.lat, 0], // [lambda, phi, gamma]
+                verticalOffset: 0,
+                targetVerticalOffset: 0,
+                planePos: { lon: NANTES.lon, lat: NANTES.lat, heading: 0, visible: true },
+                trail: [],
+                countries: null,
+                stars: [],
+                confetti: [],
+                isDragging: false,
+                dragStart: null,
+                dragRotStart: null
+            };
+
+            // Éléments du DOM
+            const canvas = document.getElementById("globe-canvas");
+            const ctx = canvas.getContext("2d");
+            const startOverlay = document.getElementById("start-overlay");
+            const btnStart = document.getElementById("btn-start");
+            const flightHud = document.getElementById("flight-hud");
+            const hudRoute = document.getElementById("hud-route");
+            const hudLapBadge = document.getElementById("hud-lap-badge");
+            const hudMessage = document.getElementById("hud-message");
+            const hudAlt = document.getElementById("hud-alt");
+            const hudSpeed = document.getElementById("hud-speed");
+            const revealCard = document.getElementById("reveal-card");
+            const btnReplay = document.getElementById("btn-replay");
+
+            // =================================================================
+            // 3. PROJECTION D3 ORTHOGRAPHIQUE & DONNÉES CARTOGRAPHIQUES
+            // =================================================================
+            const projection = d3.geoOrthographic().clipAngle(90);
+            const pathGenerator = d3.geoPath(projection, ctx);
+            const graticule = d3.geoGraticule10();
+
+            // Génération d'étoiles en arrière-plan
+            function initStars() {
+                state.stars = [];
+                const count = Math.min(180, Math.floor((state.width * state.height) / 6000));
+                for (let i = 0; i < count; i++) {
+                    state.stars.push({
+                        x: Math.random() * state.width,
+                        y: Math.random() * state.height,
+                        r: Math.random() * 1.4 + 0.3,
+                        alpha: Math.random() * 0.65 + 0.25,
+                        twinkleSpeed: Math.random() * 0.002 + 0.001,
+                        phase: Math.random() * Math.PI * 2
+                    });
+                }
+            }
+
+            // Chargement de la carte du monde (world-atlas) avec fallback propre
+            async function loadWorldData() {
+                try {
+                    const res = await fetch("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json");
+                    if (!res.ok) throw new Error("Erreur chargement carte");
+                    const world = await res.json();
+                    state.countries = topojson.feature(world, world.objects.countries);
+                } catch (err) {
+                    console.warn("Fallback cartographique activé :", err);
+                    // Fallback minimaliste : grille de continents stylisés si hors-ligne
+                    state.countries = {
+                        type: "FeatureCollection",
+                        features: []
+                    };
+                }
+            }
+
+            // =================================================================
+            // 4. REDIMENSIONNEMENT RESPONSIVE
+            // =================================================================
+            function resizeCanvas() {
+                state.width = window.innerWidth;
+                state.height = window.innerHeight;
+                state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+                canvas.width = Math.floor(state.width * state.dpr);
+                canvas.height = Math.floor(state.height * state.dpr);
+                ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+
+                // Rayon de base adapté mobile & desktop
+                const minDim = Math.min(state.width, state.height);
+                state.baseScale = minDim * (state.width < 640 ? 0.43 : 0.39);
+
+                if (state.phase === "idle") {
+                    state.currentScale = state.baseScale * 1.65;
+                }
+                initStars();
+            }
+
+            window.addEventListener("resize", resizeCanvas);
+
+            // =================================================================
+            // 5. MATHÉMATIQUES DE TRAJECTOIRE & ANIMATION
+            // =================================================================
+            function clamp(val, min, max) {
+                return Math.max(min, Math.min(max, val));
+            }
+
+            function lerp(a, b, t) {
+                return a + (b - a) * t;
+            }
+
+            // Courbe de progression fluide : accélération au décollage, croisière stable, décélération à l'atterrissage
+            function flightEase(t) {
+                if (t < 0.08) {
+                    // Décollage progressif
+                    const k = t / 0.08;
+                    return 0.04 * (k * k);
+                } else if (t > 0.88) {
+                    // Approche et atterrissage en douceur
+                    const k = (t - 0.88) / 0.12;
+                    return 0.94 + 0.06 * (1 - Math.pow(1 - k, 2.5));
+                } else {
+                    // Croisière fluide pour les 3 tours
+                    const k = (t - 0.08) / 0.80;
+                    return 0.04 + 0.90 * k;
+                }
+            }
+
+            // Calcule la position (lon, lat) de l'avion pour un avancement u in [0, 1]
+            function getFlightCoords(u) {
+                const lon = NANTES.lon + u * TOTAL_LON_DELTA;
+                // Interpolation de base Nantes -> Athènes + vagues sinusoïdales gracieuses sur les 3 tours
+                const baseLat = lerp(NANTES.lat, ATHENS.lat, u);
+                const envelope = Math.sin(Math.PI * u); // 0 au départ et à l'arrivée
+                const wave = Math.sin(u * Math.PI * 6) * 28 * envelope;
+                const lat = clamp(baseLat + wave, -60, 68);
+                return { lon, lat };
+            }
+
+            // Met à jour le HUD de suspense selon la progression temporelle t in [0, 1]
+            let lastHudMessage = "";
+            function updateHUD(t, u) {
+                const lonTravelled = u * TOTAL_LON_DELTA;
+                let lapText = "";
+                let msg = "";
+                let alt = 0;
+                let speed = 0;
+
+                if (t < 0.08) {
+                    lapText = "Décollage";
+                    msg = "Décollage de Nantes-Atlantique... 🛫";
+                    const k = t / 0.08;
+                    alt = Math.round(lerp(0, 10500, k));
+                    speed = Math.round(lerp(240, 890, k));
+                } else if (lonTravelled < 360) {
+                    lapText = "Tour du globe : 1 / 3";
+                    msg = "Premier tour du monde... où va-t-on ? 🌍";
+                    alt = 11200 + Math.round(Math.sin(t * 30) * 80);
+                    speed = 915 + Math.round(Math.cos(t * 20) * 12);
+                } else if (lonTravelled < 720) {
+                    lapText = "Tour du globe : 2 / 3";
+                    msg = "Deuxième tour... un peu de suspense ! ✨";
+                    alt = 11500 + Math.round(Math.sin(t * 25) * 90);
+                    speed = 930 + Math.round(Math.sin(t * 18) * 10);
+                } else if (lonTravelled < 1060) {
+                    lapText = "Tour du globe : 3 / 3";
+                    msg = "Troisième tour... on approche enfin ! 🧭";
+                    alt = 11000 + Math.round(Math.cos(t * 22) * 70);
+                    speed = 905 + Math.round(Math.cos(t * 16) * 10);
+                } else if (t < 1) {
+                    lapText = "Approche finale";
+                    msg = "Descente amorcée vers la destination finale ! 🛬";
+                    const k = clamp((t - 0.88) / 0.12, 0, 1);
+                    alt = Math.round(lerp(8500, 0, k));
+                    speed = Math.round(lerp(720, 180, k));
+                } else {
+                    lapText = "Arrivé à destination";
+                    msg = "Bienvenue à Athènes, Grèce ! 🇬🇷";
+                    alt = 0;
+                    speed = 0;
+                }
+
+                hudLapBadge.textContent = lapText;
+                hudAlt.textContent = `${alt.toLocaleString("fr-FR")} m`;
+                hudSpeed.textContent = `${speed} km/h`;
+
+                if (msg !== lastHudMessage) {
+                    lastHudMessage = msg;
+                    hudMessage.style.opacity = "0";
+                    setTimeout(() => {
+                        hudMessage.textContent = msg;
+                        hudMessage.style.opacity = "1";
+                    }, 150);
+                }
+            }
+
+            // =================================================================
+            // 6. SYSTÈME DE CONFETTIS (RÉVÉLATION)
+            // =================================================================
+            function triggerConfetti() {
+                state.confetti = [];
+                const colors = ["#E30613", "#FFFFFF", "#38BDF8", "#FACC15", "#0D5EAF"];
+                const count = 110;
+                for (let i = 0; i < count; i++) {
+                    const angle = -Math.PI / 2 + (Math.random() - 0.5) * 1.4;
+                    const speed = Math.random() * 9 + 5;
+                    state.confetti.push({
+                        x: state.width / 2 + (Math.random() - 0.5) * 80,
+                        y: state.height * 0.45,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed - Math.random() * 3,
+                        size: Math.random() * 7 + 4,
+                        color: colors[Math.floor(Math.random() * colors.length)],
+                        rot: Math.random() * Math.PI * 2,
+                        vRot: (Math.random() - 0.5) * 0.25,
+                        life: 1.0
+                    });
+                }
+            }
+
+            function updateAndDrawConfetti() {
+                if (state.confetti.length === 0) return;
+                for (let i = state.confetti.length - 1; i >= 0; i--) {
+                    const c = state.confetti[i];
+                    c.x += c.vx;
+                    c.y += c.vy;
+                    c.vy += 0.22; // Gravité
+                    c.vx *= 0.99;
+                    c.rot += c.vRot;
+                    c.life -= 0.008;
+
+                    if (c.life <= 0 || c.y > state.height + 30) {
+                        state.confetti.splice(i, 1);
+                        continue;
+                    }
+
+                    ctx.save();
+                    ctx.translate(c.x, c.y);
+                    ctx.rotate(c.rot);
+                    ctx.globalAlpha = clamp(c.life, 0, 1);
+                    ctx.fillStyle = c.color;
+                    ctx.fillRect(-c.size / 2, -c.size / 4, c.size, c.size / 2);
+                    ctx.restore();
+                }
+            }
+
+            // =================================================================
+            // 7. RENDU DU GLOBE, DES MARQUEURS & DE L'AVION (60 FPS)
+            // =================================================================
+            function isPointVisible(lon, lat) {
+                const center = [-state.rotation[0], -state.rotation[1]];
+                return d3.geoDistance([lon, lat], center) < Math.PI / 2;
+            }
+
+            function drawMarker(lon, lat, label, color, pulseTime, isPrimary) {
+                if (!isPointVisible(lon, lat)) return;
+                const pt = projection([lon, lat]);
+                if (!pt) return;
+                const [x, y] = pt;
+
+                // Onde lumineuse pulsante
+                const pulse = (pulseTime * 0.002) % 1;
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(x, y, 5 + pulse * (isPrimary ? 22 : 14), 0, Math.PI * 2);
+                ctx.strokeStyle = color;
+                ctx.globalAlpha = (1 - pulse) * 0.75;
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                // Point central lumineux
+                ctx.globalAlpha = 1;
+                ctx.beginPath();
+                ctx.arc(x, y, isPrimary ? 5.5 : 4.5, 0, Math.PI * 2);
+                ctx.fillStyle = color;
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = "#FFFFFF";
+                ctx.stroke();
+
+                // Étiquette de ville
+                ctx.font = "700 11px Inter, sans-serif";
+                const textWidth = ctx.measureText(label).width;
+                const padX = 8;
+                const boxW = textWidth + padX * 2;
+                const boxH = 22;
+                const boxX = x - boxW / 2;
+                const boxY = y - 34;
+
+                ctx.fillStyle = "rgba(5, 16, 57, 0.88)";
+                ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.roundRect(boxX, boxY, boxW, boxH, 6);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = "#FFFFFF";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.fillText(label, x, boxY + boxH / 2 + 0.5);
+                ctx.restore();
+            }
+
+            function drawAirplane(x, y, angle, scale = 1) {
+                ctx.save();
+                ctx.translate(x, y);
+                ctx.rotate(angle);
+                ctx.scale(scale, scale);
+
+                // Ombre portée sur le globe
+                ctx.save();
+                ctx.translate(5, 8);
+                ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+                ctx.beginPath();
+                ctx.moveTo(15, 0);
+                ctx.lineTo(-10, -13);
+                ctx.lineTo(-6, 0);
+                ctx.lineTo(-10, 13);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+
+                // Halo lumineux autour de l'avion
+                const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 24);
+                glow.addColorStop(0, "rgba(227, 6, 19, 0.55)");
+                glow.addColorStop(1, "rgba(227, 6, 19, 0)");
+                ctx.fillStyle = glow;
+                ctx.beginPath();
+                ctx.arc(0, 0, 24, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Silhouette avion stylisée (pointant vers +X)
+                ctx.fillStyle = "#FFFFFF";
+                ctx.beginPath();
+                ctx.moveTo(16, 0);          // Nez
+                ctx.lineTo(5, -2.5);
+                ctx.lineTo(-3, -15);        // Aile gauche
+                ctx.lineTo(-7, -15);
+                ctx.lineTo(-3, -2.5);
+                ctx.lineTo(-12, -2);
+                ctx.lineTo(-15, -6.5);      // Empennage gauche
+                ctx.lineTo(-17.5, -6.5);
+                ctx.lineTo(-15.5, 0);       // Queue
+                ctx.lineTo(-17.5, 6.5);     // Empennage droit
+                ctx.lineTo(-15, 6.5);
+                ctx.lineTo(-12, 2);
+                ctx.lineTo(-3, 2.5);
+                ctx.lineTo(-7, 15);         // Aile droite
+                ctx.lineTo(-3, 15);
+                ctx.lineTo(5, 2.5);
+                ctx.closePath();
+                ctx.fill();
+
+                // Accent rouge Air France sur la dérive
+                ctx.fillStyle = "#E30613";
+                ctx.beginPath();
+                ctx.moveTo(-12, -1.2);
+                ctx.lineTo(-16.5, -1.2);
+                ctx.lineTo(-16.5, 1.2);
+                ctx.lineTo(-12, 1.2);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            function render(now) {
+                requestAnimationFrame(render);
+
+                // Mise à jour de la physique du vol
+                if (state.phase === "flying") {
+                    const elapsed = now - state.startTime;
+                    const t = clamp(elapsed / FLIGHT_DURATION_MS, 0, 1);
+                    const u = flightEase(t);
+
+                    const pos = getFlightCoords(u);
+                    const nextPos = getFlightCoords(clamp(u + 0.002, 0, 1));
+
+                    state.planePos.lon = pos.lon;
+                    state.planePos.lat = pos.lat;
+
+                    // Centrage fluide du globe sur l'avion
+                    state.rotation = [-pos.lon, -pos.lat, 0];
+
+                    // Zoom dynamique : zoomé au départ, dézoomé en croisière, zoomé sur Athènes à l'arrivée
+                    let targetScale = state.baseScale;
+                    if (t < 0.12) {
+                        const k = t / 0.12;
+                        targetScale = lerp(state.baseScale * 1.65, state.baseScale * 1.0, k);
+                    } else if (t > 0.84) {
+                        const k = (t - 0.84) / 0.16;
+                        targetScale = lerp(state.baseScale * 1.0, state.baseScale * 1.95, k * k * (3 - 2 * k));
+                    }
+                    state.currentScale = lerp(state.currentScale, targetScale, 0.15);
+
+                    // Décalage vertical léger vers le haut en fin de vol pour laisser place à la carte de révélation
+                    state.targetVerticalOffset = t > 0.88 ? -(state.height * 0.11) : 0;
+                    state.verticalOffset = lerp(state.verticalOffset, state.targetVerticalOffset, 0.08);
+
+                    // Enregistrement de la traînée lumineuse
+                    state.trail.push({ lon: pos.lon, lat: pos.lat });
+                    if (state.trail.length > 95) {
+                        state.trail.shift();
+                    }
+
+                    // Calcul du cap (angle 2D à l'écran)
+                    projection
+                        .scale(state.currentScale)
+                        .translate([state.width / 2, state.height / 2 + state.verticalOffset])
+                        .rotate(state.rotation);
+
+                    const p1 = projection([pos.lon, pos.lat]);
+                    const p2 = projection([nextPos.lon, nextPos.lat]);
+                    if (p1 && p2 && (Math.abs(p2[0] - p1[0]) > 0.01 || Math.abs(p2[1] - p1[1]) > 0.01)) {
+                        state.planePos.heading = Math.atan2(p2[1] - p1[1], p2[0] - p1[0]);
+                    }
+
+                    updateHUD(t, u);
+
+                    // Fin du vol -> Atterrissage & Révélation !
+                    if (t >= 1) {
+                        finishFlight();
+                    }
+                } else {
+                    // Interpolation douce du décalage vertical
+                    state.verticalOffset = lerp(state.verticalOffset, state.targetVerticalOffset, 0.08);
+                    projection
+                        .scale(state.currentScale)
+                        .translate([state.width / 2, state.height / 2 + state.verticalOffset])
+                        .rotate(state.rotation);
+                }
+
+                // -------------------------------------------------------------
+                // DESSIN DE L'ARRIÈRE-PLAN SPATIAL
+                // -------------------------------------------------------------
+                const bgGrad = ctx.createRadialGradient(
+                    state.width / 2, state.height / 2 + state.verticalOffset, state.currentScale * 0.2,
+                    state.width / 2, state.height / 2 + state.verticalOffset, Math.max(state.width, state.height) * 0.85
+                );
+                bgGrad.addColorStop(0, "#0b1a4a");
+                bgGrad.addColorStop(0.55, "#040b24");
+                bgGrad.addColorStop(1, "#01040f");
+                ctx.fillStyle = bgGrad;
+                ctx.fillRect(0, 0, state.width, state.height);
+
+                // Étoiles scintillantes
+                for (let i = 0; i < state.stars.length; i++) {
+                    const s = state.stars[i];
+                    const twinkle = 0.65 + 0.35 * Math.sin(now * s.twinkleSpeed + s.phase);
+                    ctx.fillStyle = `rgba(255, 255, 255, ${s.alpha * twinkle})`;
+                    ctx.beginPath();
+                    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                const cx = state.width / 2;
+                const cy = state.height / 2 + state.verticalOffset;
+                const r = state.currentScale;
+
+                // -------------------------------------------------------------
+                // HALO ATMOSPHÉRIQUE
+                // -------------------------------------------------------------
+                const atmoGrad = ctx.createRadialGradient(cx, cy, r * 0.92, cx, cy, r * 1.18);
+                atmoGrad.addColorStop(0, "rgba(56, 189, 248, 0.38)");
+                atmoGrad.addColorStop(0.5, "rgba(37, 99, 235, 0.14)");
+                atmoGrad.addColorStop(1, "rgba(5, 16, 57, 0)");
+                ctx.fillStyle = atmoGrad;
+                ctx.beginPath();
+                ctx.arc(cx, cy, r * 1.18, 0, Math.PI * 2);
+                ctx.fill();
+
+                // -------------------------------------------------------------
+                // OCÉAN DU GLOBE
+                // -------------------------------------------------------------
+                const oceanGrad = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.3, r * 0.1, cx, cy, r);
+                oceanGrad.addColorStop(0, "#12347a");
+                oceanGrad.addColorStop(0.65, "#071a47");
+                oceanGrad.addColorStop(1, "#030b24");
+
+                ctx.beginPath();
+                pathGenerator({ type: "Sphere" });
+                ctx.fillStyle = oceanGrad;
+                ctx.fill();
+
+                // Grille latitude / longitude (graticule)
+                ctx.beginPath();
+                pathGenerator(graticule);
+                ctx.strokeStyle = "rgba(148, 197, 255, 0.10)";
+                ctx.lineWidth = 0.7;
+                ctx.stroke();
+
+                // -------------------------------------------------------------
+                // CONTINENTS & PAYS
+                // -------------------------------------------------------------
+                if (state.countries && state.countries.features.length > 0) {
+                    ctx.beginPath();
+                    pathGenerator(state.countries);
+                    ctx.fillStyle = "#1c3b73";
+                    ctx.fill();
+                    ctx.strokeStyle = "rgba(147, 197, 253, 0.35)";
+                    ctx.lineWidth = 0.65;
+                    ctx.stroke();
+                }
+
+                // Bordure lumineuse du globe
+                ctx.beginPath();
+                pathGenerator({ type: "Sphere" });
+                ctx.strokeStyle = "rgba(125, 211, 252, 0.45)";
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+
+                // -------------------------------------------------------------
+                // TRAÎNÉE LUMINEUSE DE L'AVION
+                // -------------------------------------------------------------
+                if (state.trail.length > 1) {
+                    for (let i = 1; i < state.trail.length; i++) {
+                        const prev = state.trail[i - 1];
+                        const curr = state.trail[i];
+                        if (!isPointVisible(prev.lon, prev.lat) || !isPointVisible(curr.lon, curr.lat)) continue;
+
+                        const pA = projection([prev.lon, prev.lat]);
+                        const pB = projection([curr.lon, curr.lat]);
+                        if (!pA || !pB) continue;
+
+                        const ratio = i / state.trail.length;
+                        ctx.beginPath();
+                        ctx.moveTo(pA[0], pA[1]);
+                        ctx.lineTo(pB[0], pB[1]);
+                        // Dégradé rouge Air France vers or lumineux
+                        ctx.strokeStyle = `rgba(227, 6, 19, ${ratio * 0.9})`;
+                        ctx.lineWidth = 1.5 + ratio * 2.5;
+                        ctx.lineCap = "round";
+                        ctx.stroke();
+                    }
+                }
+
+                // -------------------------------------------------------------
+                // MARQUEURS DE VILLES (NANTES & ATHÈNES)
+                // -------------------------------------------------------------
+                drawMarker(NANTES.lon, NANTES.lat, NANTES.name, "#38BDF8", now, state.phase === "idle");
+
+                if (state.phase === "landed" || (state.phase === "flying" && (now - state.startTime) / FLIGHT_DURATION_MS > 0.86)) {
+                    drawMarker(ATHENS.lon, ATHENS.lat, ATHENS.name, "#E30613", now, true);
+                }
+
+                // -------------------------------------------------------------
+                // AVION
+                // -------------------------------------------------------------
+                if (state.planePos.visible && isPointVisible(state.planePos.lon, state.planePos.lat)) {
+                    const planeScreen = projection([state.planePos.lon, state.planePos.lat]);
+                    if (planeScreen) {
+                        const planeScale = state.phase === "landed" ? 0.95 : 1.15;
+                        drawAirplane(planeScreen[0], planeScreen[1], state.planePos.heading, planeScale);
+                    }
+                }
+
+                // -------------------------------------------------------------
+                // CONFETTIS
+                // -------------------------------------------------------------
+                updateAndDrawConfetti();
+            }
+
+            // =================================================================
+            // 8. CONTRÔLES DU VOL (DÉMARRAGE, FIN, REPLAY)
+            // =================================================================
+            function startFlight() {
+                state.phase = "flying";
+                state.startTime = performance.now();
+                state.trail = [];
+                state.confetti = [];
+                state.targetVerticalOffset = 0;
+                lastHudMessage = "";
+
+                // Masquer l'écran de départ et la carte de révélation
+                startOverlay.classList.add("fade-out");
+                revealCard.classList.add("hidden");
+                revealCard.classList.remove("slide-up-in");
+                canvas.classList.remove("interactive");
+
+                // Afficher le HUD
+                hudRoute.textContent = "NTE ➔ ???";
+                flightHud.classList.remove("hidden");
+                flightHud.classList.add("slide-down-in");
+            }
+
+            function finishFlight() {
+                state.phase = "landed";
+                state.planePos.lon = ATHENS.lon;
+                state.planePos.lat = ATHENS.lat;
+                state.rotation = [-ATHENS.lon, -ATHENS.lat, 0];
+                state.targetVerticalOffset = -(state.height * 0.12);
+
+                hudRoute.textContent = "NTE ➔ ATH";
+                hudLapBadge.textContent = "Arrivé à Athènes";
+                hudMessage.textContent = "Destination dévoilée : Athènes, Grèce ! 🇬🇷";
+                hudAlt.textContent = "0 m";
+                hudSpeed.textContent = "0 km/h";
+
+                // Activer la rotation manuelle du globe
+                canvas.classList.add("interactive");
+
+                // Lancer les confettis et afficher la carte finale
+                triggerConfetti();
+                revealCard.classList.remove("hidden");
+                revealCard.classList.add("slide-up-in");
+            }
+
+            btnStart.addEventListener("click", startFlight);
+            btnReplay.addEventListener("click", startFlight);
+
+            // =================================================================
+            // 9. INTERACTION DRAG-TO-ROTATE (SOURIS & TACTILE APRÈS ATTERRISSAGE)
+            // =================================================================
+            function onPointerDown(x, y) {
+                if (state.phase !== "landed") return;
+                state.isDragging = true;
+                state.dragStart = [x, y];
+                state.dragRotStart = [...state.rotation];
+            }
+
+            function onPointerMove(x, y) {
+                if (!state.isDragging || state.phase !== "landed") return;
+                const dx = x - state.dragStart[0];
+                const dy = y - state.dragStart[1];
+                const sensitivity = 0.35;
+                state.rotation[0] = state.dragRotStart[0] + dx * sensitivity;
+                state.rotation[1] = clamp(state.dragRotStart[1] - dy * sensitivity, -80, 80);
+            }
+
+            function onPointerUp() {
+                state.isDragging = false;
+            }
+
+            canvas.addEventListener("mousedown", (e) => onPointerDown(e.clientX, e.clientY));
+            window.addEventListener("mousemove", (e) => onPointerMove(e.clientX, e.clientY));
+            window.addEventListener("mouseup", onPointerUp);
+
+            canvas.addEventListener("touchstart", (e) => {
+                if (e.touches.length === 1) {
+                    onPointerDown(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: true });
+
+            canvas.addEventListener("touchmove", (e) => {
+                if (e.touches.length === 1) {
+                    onPointerMove(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: true });
+
+            canvas.addEventListener("touchend", onPointerUp);
+
+            // =================================================================
+            // 10. INITIALISATION AU CHARGEMENT
+            // =================================================================
+            window.onload = function () {
+                resizeCanvas();
+                loadWorldData();
+                requestAnimationFrame(render);
+            };
+        })();
+    </script>
+</body>
+</html>
